@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>AI Code Review Assistant</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+         margin: 0; background: #f4f6f9; color: #1c2430; }
+  header { background: #14213d; color: #fff; padding: 22px 0; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+  header h1 { margin: 0; font-size: 26px; }
+  header p { margin: 6px 0 0; color: #b9c6dd; font-size: 14px; }
+  main { padding: 24px 0 48px; }
+  .card { background: #fff; border: 1px solid #dde3ec; border-radius: 10px;
+          padding: 20px; margin-bottom: 20px; }
+  label { font-weight: 600; font-size: 13px; display: block; margin-bottom: 6px; }
+  input[type=text], select { width: 100%; padding: 9px 10px; border: 1px solid #c6cfdd;
+          border-radius: 6px; font-size: 14px; margin-bottom: 14px; background: #fff; }
+  textarea { width: 100%; min-height: 300px; padding: 12px; border: 1px solid #c6cfdd;
+          border-radius: 6px; font-family: Consolas, Menlo, monospace; font-size: 13px;
+          line-height: 1.5; resize: vertical; }
+  .row { display: grid; grid-template-columns: 1fr 220px; gap: 16px; }
+  .buttons { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; align-items: center; }
+  button { border: 0; border-radius: 6px; padding: 10px 18px; font-size: 14px;
+           font-weight: 600; cursor: pointer; }
+  .primary { background: #2563eb; color: #fff; }
+  .primary:hover { background: #1d4fd0; }
+  .secondary { background: #e8edf5; color: #1c2430; }
+  .secondary:hover { background: #d9e1ef; }
+  .error { color: #b91c1c; font-size: 14px; }
+  .scorebar { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; }
+  .score { font-size: 52px; font-weight: 800; line-height: 1; }
+  .grade { font-size: 15px; font-weight: 700; color: #475569; }
+  .summary { flex: 1; min-width: 260px; font-size: 15px; }
+  .mode { font-size: 12px; background: #eef2ff; color: #3730a3; padding: 3px 9px;
+          border-radius: 999px; font-weight: 600; }
+  .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+             gap: 12px; margin-top: 16px; }
+  .metric { background: #f4f6f9; border-radius: 8px; padding: 12px; text-align: center; }
+  .metric b { display: block; font-size: 22px; }
+  .metric span { font-size: 12px; color: #64748b; text-transform: uppercase; letter-spacing: .04em; }
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0; }
+  .chip { padding: 6px 13px; border-radius: 999px; background: #e8edf5; font-size: 13px;
+          font-weight: 600; cursor: pointer; border: 1px solid transparent; }
+  .chip.active { background: #14213d; color: #fff; }
+  .finding { border: 1px solid #dde3ec; border-left: 5px solid #94a3b8; border-radius: 8px;
+             padding: 14px 16px; margin-bottom: 12px; }
+  .finding.critical { border-left-color: #dc2626; }
+  .finding.high { border-left-color: #ea580c; }
+  .finding.medium { border-left-color: #d97706; }
+  .finding.low { border-left-color: #64748b; }
+  .badge { display: inline-block; font-size: 11px; font-weight: 700; text-transform: uppercase;
+           padding: 2px 8px; border-radius: 999px; color: #fff; margin-right: 6px; }
+  .badge.critical { background: #dc2626; } .badge.high { background: #ea580c; }
+  .badge.medium { background: #d97706; } .badge.low { background: #64748b; }
+  .badge.cat { background: #e8edf5; color: #334155; }
+  .finding h3 { margin: 8px 0 6px; font-size: 16px; }
+  .finding p { margin: 4px 0; font-size: 14px; line-height: 1.55; }
+  .finding .fix { background: #f0fdf4; border-radius: 6px; padding: 9px 12px; }
+  .finding code { display: block; background: #0f172a; color: #e2e8f0; padding: 9px 12px;
+                  border-radius: 6px; font-size: 12.5px; overflow-x: auto; margin-top: 8px;
+                  white-space: pre; }
+  .line { color: #64748b; font-size: 13px; font-weight: 600; }
+  ul.tests li { margin-bottom: 7px; font-size: 14px; line-height: 1.5; }
+  .history-item { display: flex; justify-content: space-between; align-items: center;
+                  padding: 11px 4px; border-bottom: 1px solid #eef1f6; cursor: pointer; }
+  .history-item:hover { background: #f8fafc; }
+  .history-item small { color: #64748b; display: block; }
+  .del { background: none; color: #b91c1c; padding: 4px 8px; font-size: 13px; }
+  h2 { margin-top: 0; font-size: 19px; }
+  .hidden { display: none; }
+  @media (max-width: 700px) { .row { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>AI Code Review Assistant</h1>
+    <p>Paste or upload code and get severity-rated findings, fix suggestions, a quality score, and suggested unit tests.</p>
+  </div>
+</header>
+<main class="wrap">
+  <section class="card">
+    <div class="row">
+      <div>
+        <label for="title">Title (optional)</label>
+        <input type="text" id="title" placeholder="e.g. UserService review">
+      </div>
+      <div>
+        <label for="language">Language</label>
+        <select id="language">
+          <option value="auto">Auto-detect</option>
+          <option value="java">Java</option>
+          <option value="python">Python</option>
+          <option value="javascript">JavaScript</option>
+          <option value="typescript">TypeScript</option>
+          <option value="sql">SQL</option>
+        </select>
+      </div>
+    </div>
+    <label for="code">Code</label>
+    <textarea id="code" spellcheck="false" placeholder="Paste your code here..."></textarea>
+    <div class="buttons">
+      <button class="primary" id="reviewBtn">Review code</button>
+      <button class="secondary" id="sampleBtn">Load sample code</button>
+      <label class="secondary" style="padding:10px 18px;border-radius:6px;font-size:14px;cursor:pointer;margin:0;">
+        Upload file
+        <input type="file" id="fileInput" accept=".java,.py,.js,.jsx,.ts,.tsx,.sql,.txt" class="hidden">
+      </label>
+      <span class="error" id="error"></span>
+    </div>
+  </section>
+
+  <section class="card hidden" id="result">
+    <div class="scorebar">
+      <div>
+        <div class="score" id="score">-</div>
+        <div class="grade" id="grade"></div>
+      </div>
+      <div class="summary">
+        <p id="summary" style="margin:0 0 8px;"></p>
+        <span class="mode" id="mode"></span>
+      </div>
+    </div>
+    <div class="metrics" id="metrics"></div>
+    <p id="aiSummary" class="hidden" style="background:#eef2ff;border-radius:8px;padding:13px 15px;line-height:1.6;"></p>
+
+    <h2 style="margin-top:26px;">Findings</h2>
+    <div class="filters" id="filters"></div>
+    <div id="findings"></div>
+
+    <h2 style="margin-top:26px;">Suggested unit tests</h2>
+    <ul class="tests" id="tests"></ul>
+  </section>
+
+  <section class="card">
+    <h2>Review history</h2>
+    <div id="history"><p style="color:#64748b;">No reviews yet.</p></div>
+  </section>
+</main>
+
+<script>
+const SAMPLE = [
+'import java.sql.*;',
+'import java.util.*;',
+'',
+'public class UserService {',
+'    public String apiKey = "sk-live-9f27ab41cd";',
+'    private String password = "admin123";',
+'',
+'    // TODO: refactor this later',
+'    public List<String> findUsers(Connection conn, String name) throws Exception {',
+'        List<String> users = new ArrayList<>();',
+'        Statement stmt = conn.createStatement();',
+'        ResultSet rs = stmt.executeQuery("SELECT * FROM users WHERE name = \'" + name + "\'");',
+'        while (rs.next()) {',
+'            users.add(rs.getString("name"));',
+'        }',
+'        System.out.println("found " + users.size() + " users");',
+'        if (name == "admin") {',
+'            System.out.println("admin login");',
+'        }',
+'        try {',
+'            Thread.sleep(5000);',
+'        } catch (Exception e) {',
+'        }',
+'        if (users.size() > 86400) {',
+'            return null;',
+'        }',
+'        return users;',
+'    }',
+'}'
+].join('\n');
+
+let currentFindings = [];
+let activeFilter = 'all';
+
+const $ = id => document.getElementById(id);
+
+$('sampleBtn').onclick = () => {
+  $('code').value = SAMPLE;
+  $('title').value = 'Sample UserService';
+  $('language').value = 'java';
+  $('error').textContent = '';
+};
+
+$('reviewBtn').onclick = async () => {
+  $('error').textContent = '';
+  const code = $('code').value;
+  if (!code.trim()) { $('error').textContent = 'Paste some code first, or load the sample.'; return; }
+  $('reviewBtn').disabled = true;
+  $('reviewBtn').textContent = 'Reviewing...';
+  try {
+    const res = await fetch('/api/reviews', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: $('title').value, language: $('language').value, code })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Review failed');
+    render(data);
+    loadHistory();
+  } catch (e) {
+    $('error').textContent = e.message;
+  } finally {
+    $('reviewBtn').disabled = false;
+    $('reviewBtn').textContent = 'Review code';
+  }
+};
+
+$('fileInput').onchange = async event => {
+  const file = event.target.files[0];
+  if (!file) return;
+  $('error').textContent = '';
+  const form = new FormData();
+  form.append('file', file);
+  try {
+    const res = await fetch('/api/reviews/upload', { method: 'POST', body: form });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Upload failed');
+    $('code').value = data.code;
+    $('title').value = data.title;
+    render(data);
+    loadHistory();
+  } catch (e) {
+    $('error').textContent = e.message;
+  }
+  event.target.value = '';
+};
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g,
+    c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function render(data) {
+  currentFindings = data.findings;
+  activeFilter = 'all';
+  $('result').classList.remove('hidden');
+  $('score').textContent = data.score;
+  $('score').style.color = data.score >= 80 ? '#15803d' : data.score >= 60 ? '#d97706' : '#dc2626';
+  $('grade').textContent = 'Grade ' + data.grade + ' / 100';
+  $('summary').textContent = data.summary;
+  $('mode').textContent = data.reviewMode === 'ai-assisted'
+    ? 'AI-assisted review' : 'Offline rule-based review';
+  const m = data.metrics;
+  const items = [
+    [m.totalLines, 'Total lines'], [m.codeLines, 'Code lines'],
+    [m.methodCount, 'Methods'], [m.longestMethodLines, 'Longest method'],
+    [m.cyclomaticComplexity, 'Complexity est.'], [m.maxNestingDepth, 'Max nesting'],
+    [data.findings.length, 'Findings'], [m.complexityRating, 'Complexity']
+  ];
+  $('metrics').innerHTML = items.map(([v, l]) =>
+    '<div class="metric"><b>' + esc(v) + '</b><span>' + esc(l) + '</span></div>').join('');
+  if (data.aiSummary) {
+    $('aiSummary').textContent = data.aiSummary;
+    $('aiSummary').classList.remove('hidden');
+  } else {
+    $('aiSummary').classList.add('hidden');
+  }
+  renderFilters(data);
+  renderFindings();
+  $('tests').innerHTML = data.testSuggestions.map(t => '<li>' + esc(t) + '</li>').join('');
+  $('result').scrollIntoView({ behavior: 'smooth' });
+}
+
+function renderFilters(data) {
+  const counts = data.severityCounts;
+  const defs = [['all', 'All (' + data.findings.length + ')'],
+    ['critical', 'Critical (' + counts.critical + ')'],
+    ['high', 'High (' + counts.high + ')'],
+    ['medium', 'Medium (' + counts.medium + ')'],
+    ['low', 'Low (' + counts.low + ')']];
+  $('filters').innerHTML = defs.map(([key, label]) =>
+    '<button class="chip' + (key === activeFilter ? ' active' : '') +
+    '" data-filter="' + key + '">' + esc(label) + '</button>').join('');
+  document.querySelectorAll('.chip').forEach(chip => {
+    chip.onclick = () => { activeFilter = chip.dataset.filter; renderFilters(data); renderFindings(); };
+  });
+}
+
+function renderFindings() {
+  const list = currentFindings.filter(f => activeFilter === 'all' || f.severity === activeFilter);
+  if (!list.length) {
+    $('findings').innerHTML = '<p style="color:#15803d;font-weight:600;">No findings at this severity. Nice work.</p>';
+    return;
+  }
+  $('findings').innerHTML = list.map(f =>
+    '<article class="finding ' + esc(f.severity) + '">' +
+    '<span class="badge ' + esc(f.severity) + '">' + esc(f.severity) + '</span>' +
+    '<span class="badge cat">' + esc(f.category) + '</span>' +
+    '<span class="line">' + (f.line > 0 ? 'Line ' + f.line : 'Whole snippet') + '</span>' +
+    '<h3>' + esc(f.title) + '</h3>' +
+    '<p>' + esc(f.message) + '</p>' +
+    '<p class="fix"><strong>Fix:</strong> ' + esc(f.suggestion) + '</p>' +
+    (f.snippet ? '<code>' + esc(f.snippet) + '</code>' : '') +
+    '</article>').join('');
+}
+
+async function loadHistory() {
+  try {
+    const res = await fetch('/api/reviews');
+    const items = await res.json();
+    if (!items.length) {
+      $('history').innerHTML = '<p style="color:#64748b;">No reviews yet.</p>';
+      return;
+    }
+    $('history').innerHTML = items.map(item =>
+      '<div class="history-item" data-id="' + item.id + '">' +
+      '<div><strong>' + esc(item.title) + '</strong>' +
+      '<small>' + esc(item.language) + ' - score ' + item.score + ' (' + esc(item.grade) + ') - ' +
+      item.findingCount + ' findings, ' + item.criticalCount + ' critical</small></div>' +
+      '<button class="del" data-del="' + item.id + '">Delete</button></div>').join('');
+    document.querySelectorAll('.history-item').forEach(el => {
+      el.onclick = async event => {
+        if (event.target.dataset.del) return;
+        const res = await fetch('/api/reviews/' + el.dataset.id);
+        const data = await res.json();
+        $('code').value = data.code;
+        $('title').value = data.title;
+        render(data);
+      };
+    });
+    document.querySelectorAll('[data-del]').forEach(btn => {
+      btn.onclick = async () => {
+        await fetch('/api/reviews/' + btn.dataset.del, { method: 'DELETE' });
+        loadHistory();
+      };
+    });
+  } catch (e) { /* history is best-effort */ }
+}
+
+loadHistory();
+</script>
+</body>
+</html>
